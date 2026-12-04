@@ -1,0 +1,261 @@
+{
+  "_meta": {
+    "description": "CIN state-code reference data (positions 7-8). Source of truth: docs/VALIDATION_RULES.md section 5.3.",
+    "updated": "2026-12-04",
+    "tiers": {
+      "mca-data": "Observed in a real CIN in MCA Company Master Data (data.gov.in, S1)",
+      "gov-publication": "Observed in a real CIN printed in a government publication (MoSPI, S2)",
+      "official-filing": "Observed in a real CIN in an official corporate/stock-exchange filing (S7)",
+      "documented-historical": "Former code documented by an official MCA notice (S4)"
+    },
+    "rule": "Only entries in 'recognised' are decoded to a state name. Any other two-letter code returns status needs_review, never invalid. 'underInvestigation' entries have NO effect on validation and their candidate names must NOT be shown to users.",
+    "status": "Provisional first-release set approved 2026-12-04. Investigation of underInvestigation codes ongoing (priority TN, HR, KL, RJ, PB).",
+    "notEvidence": "MCA Monthly Information Bulletin June 2024 Table 13 is a general state-abbreviation table; never sufficient alone to recognise a CIN code."
+  },
+  "recognised": [
+    {
+      "code": "AN",
+      "name": "Andaman & Nicobar Islands",
+      "tier": "mca-data",
+      "evidence": "U01500AN2024PTC006120",
+      "source": "S1"
+    },
+    {
+      "code": "AP",
+      "name": "Andhra Pradesh",
+      "tier": "mca-data",
+      "evidence": "U99999AP1966PLC001119",
+      "source": "S1",
+      "note": "Telangana companies carried AP before MCA recoded them to TG (S4); an old document may still show AP for a company now in Telangana."
+    },
+    {
+      "code": "AS",
+      "name": "Assam",
+      "tier": "mca-data",
+      "evidence": "U52100AS2001PTC006592",
+      "source": "S1"
+    },
+    {
+      "code": "CH",
+      "name": "Chandigarh",
+      "tier": "mca-data",
+      "evidence": "U63040CH1995PTC016830",
+      "source": "S1"
+    },
+    {
+      "code": "DL",
+      "name": "Delhi",
+      "tier": "official-filing",
+      "evidence": "L45101DL1979PLC009654",
+      "source": "S7a",
+      "sourceUrl": "https://nsearchives.nseindia.com/corporate/532811_17022025134704_IntegratedFinancial.pdf"
+    },
+    {
+      "code": "GA",
+      "name": "Goa",
+      "tier": "mca-data",
+      "evidence": "U85194GA2004PTC003482",
+      "source": "S1"
+    },
+    {
+      "code": "GJ",
+      "name": "Gujarat",
+      "tier": "gov-publication",
+      "evidence": "U72900GJ2007PLC105869",
+      "source": "S2"
+    },
+    {
+      "code": "JK",
+      "name": "Jammu & Kashmir",
+      "tier": "mca-data",
+      "evidence": "U63000JK2012PTC003652",
+      "source": "S1"
+    },
+    {
+      "code": "KA",
+      "name": "Karnataka",
+      "tier": "gov-publication",
+      "evidence": "L32102KA1945PLC020800",
+      "source": "S2"
+    },
+    {
+      "code": "LD",
+      "name": "Lakshadweep",
+      "tier": "mca-data",
+      "evidence": "U15549LD2022PTC024326",
+      "source": "S1"
+    },
+    {
+      "code": "LH",
+      "name": "Ladakh",
+      "tier": "mca-data",
+      "evidence": "U31102LH1985PLC000747",
+      "source": "S1"
+    },
+    {
+      "code": "MH",
+      "name": "Maharashtra",
+      "tier": "gov-publication",
+      "evidence": "L74999MH1994PLC077041",
+      "source": "S2"
+    },
+    {
+      "code": "OD",
+      "name": "Odisha",
+      "tier": "mca-data",
+      "evidence": "U01611OD2026PTC052745",
+      "source": "S1"
+    },
+    {
+      "code": "TG",
+      "name": "Telangana",
+      "tier": "mca-data",
+      "evidence": "U80901TG1995PTC019234",
+      "source": "S1",
+      "note": "Includes companies recoded from AP (S4)."
+    },
+    {
+      "code": "UP",
+      "name": "Uttar Pradesh",
+      "tier": "mca-data",
+      "evidence": "U31100UP2022PLC163667",
+      "source": "S1"
+    },
+    {
+      "code": "UR",
+      "name": "Uttarakhand",
+      "tier": "mca-data",
+      "evidence": "U72900UR2019PTC010035",
+      "source": "S1"
+    },
+    {
+      "code": "WB",
+      "name": "West Bengal",
+      "tier": "official-filing",
+      "evidence": "U51109WB2007PTC119813",
+      "source": "S7b",
+      "sourceUrl": "https://nsearchives.nseindia.com/corporates/offerdocument/scheme/AHLUCONT_17032026122608_Scheme_Ahluwalia_Website_.pdf"
+    }
+  ],
+  "confusionHints": [
+    {
+      "code": "UK",
+      "hint": "MCA uses UR for Uttarakhand."
+    },
+    {
+      "code": "LA",
+      "hint": "MCA uses LH for Ladakh."
+    },
+    {
+      "code": "TS",
+      "hint": "MCA uses TG for Telangana."
+    }
+  ],
+  "underInvestigation": [
+    {
+      "candidate": "Arunachal Pradesh",
+      "code": "AR",
+      "status": "S1 sample returned only LLPs"
+    },
+    {
+      "candidate": "Bihar",
+      "code": "BR",
+      "status": "S1 sample returned only LLPs"
+    },
+    {
+      "candidate": "Chhattisgarh",
+      "code": "CT",
+      "status": "S1 sample returned only LLPs; CT vs CG unconfirmed"
+    },
+    {
+      "candidate": "Dadra & Nagar Haveli",
+      "code": "DN",
+      "status": "S1 sample returned only LLPs"
+    },
+    {
+      "candidate": "Daman & Diu",
+      "code": "DD",
+      "status": "S1 sample returned only LLPs"
+    },
+    {
+      "candidate": "Haryana",
+      "code": "HR",
+      "status": "S1 sample returned only LLPs"
+    },
+    {
+      "candidate": "Himachal Pradesh",
+      "code": "HP",
+      "status": "Not yet sampled"
+    },
+    {
+      "candidate": "Jharkhand",
+      "code": "JH",
+      "status": "Not yet sampled"
+    },
+    {
+      "candidate": "Kerala",
+      "code": "KL",
+      "status": "S1 sample returned only LLPs"
+    },
+    {
+      "candidate": "Madhya Pradesh",
+      "code": "MP",
+      "status": "S1 preview returned no rows (rate-limited)"
+    },
+    {
+      "candidate": "Manipur",
+      "code": "MN",
+      "status": "Not yet sampled"
+    },
+    {
+      "candidate": "Meghalaya",
+      "code": "ML",
+      "status": "Not yet sampled"
+    },
+    {
+      "candidate": "Mizoram",
+      "code": "MZ",
+      "status": "Not yet sampled"
+    },
+    {
+      "candidate": "Nagaland",
+      "code": "NL",
+      "status": "Not yet sampled"
+    },
+    {
+      "candidate": "Odisha (former code)",
+      "code": "OR",
+      "status": "S1 shows current CINs use OD; whether OR remains in valid CINs is unverified"
+    },
+    {
+      "candidate": "Puducherry",
+      "code": "PY",
+      "status": "S1 sample returned only LLPs"
+    },
+    {
+      "candidate": "Punjab",
+      "code": "PB",
+      "status": "S1 preview returned no rows (rate-limited)"
+    },
+    {
+      "candidate": "Rajasthan",
+      "code": "RJ",
+      "status": "S1 preview returned no rows (rate-limited)"
+    },
+    {
+      "candidate": "Sikkim",
+      "code": "SK",
+      "status": "Not yet sampled"
+    },
+    {
+      "candidate": "Tamil Nadu",
+      "code": "TN",
+      "status": "S1 preview returned no rows (rate-limited)"
+    },
+    {
+      "candidate": "Tripura",
+      "code": "TR",
+      "status": "Not yet sampled"
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens. Every colour and font in the app comes from here, so a
+ * re-theme (e.g. matching FileSure's brand palette) is a one-file change.
+ */
+@theme {
+  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
+  --font-display: 'Source Serif 4', Georgia, serif;
+
+  --color-paper: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-ink: #141a26;
+  --color-ink-soft: #3d4555;
+  --color-muted: #6b7280;
+  --color-line: #e3e0d7;
+  --color-line-strong: #cfcabd;
+
+  --color-brand: #1f3a6d;
+  --color-brand-soft: #e8edf6;
+
+  --color-valid: #2f6b4f;
+  --color-valid-soft: #e7f1eb;
+  --color-warn: #8a5a0b;
+  --color-warn-soft: #f8efdc;
+  --color-invalid: #a2372f;
+  --color-invalid-soft: #f8e6e3;
+  --color-review: #4f5968;
+  --color-review-soft: #eceef1;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+    font-feature-settings: 'kern', 'liga';
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
