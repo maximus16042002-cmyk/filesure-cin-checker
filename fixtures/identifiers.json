@@ -5,7 +5,8 @@
       "gov": "Published by a government source (S1 data.gov.in MCA master data, S2 MoSPI, S5 MCA)",
       "public": "Public record, not taken from a government document in this research",
       "synthetic": "Constructed by us for testing; not a real identifier",
-      "filing": "Real CIN from an official corporate / stock-exchange filing (S7) - not a direct MCA dataset sample"
+      "filing": "Real CIN from an official corporate / stock-exchange filing (S7) - not a direct MCA dataset sample",
+      "derived": "Constructed by us from a real identifier (named in derivedFrom) to test an approved normalisation; not published by MCA in this exact form"
     },
     "collected": "2026-12-04",
     "note": "S1 attributes (class, listing, state) are what data.gov.in returned on the collection date; companies may have changed since."
@@ -415,8 +416,9 @@
     },
     {
       "id": "AAA0293",
-      "tier": "gov",
-      "source": "S1 AAA-0293 without hyphen",
+      "tier": "derived",
+      "derivedFrom": "AAA-0293",
+      "source": "AAA-0293 (gov, S1) with the hyphen removed; tests normalisation rule L2",
       "expect": {
         "status": "valid",
         "normalized": "AAA-0293",

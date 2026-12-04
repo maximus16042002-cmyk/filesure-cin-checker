@@ -1,6 +1,6 @@
 # Validation Rules — FileSure CIN & LLPIN Checker
 
-Status: **Validation policy defined and approved (4 Dec 2026). State-code investigation ongoing**: 17 codes recognised (provisional first-release set), 21 unresolved and returning Needs review. Priority for further research: TN, HR, KL, RJ, PB. · Last researched: 4 Dec 2026 · Plan version: V2.2
+Status: **Validation policy defined and approved (4 Dec 2026). Engine implemented in `src/lib/` (R2). State-code investigation ongoing**: 17 codes recognised (provisional first-release set), 21 unresolved and returning Needs review. Priority for further research: TN, HR, KL, RJ, PB. · Last researched: 4 Dec 2026 · Plan version: V2.2
 
 This document is the single source of truth for what the checker accepts, rejects and decodes.
 Every rule names its evidence. Application code must not contain a rule that is not listed here.
@@ -71,13 +71,25 @@ After normalisation:
 2. Length 21 → **CIN** (structural checks report what is wrong).
 3. Length 7 or 8 and contains a letter → **LLPIN attempt** (LLPIN checks report what is wrong).
 4. Otherwise → **Unrecognised format**: _"Expected a 21-character CIN or an LLPIN like AAA-1234; got N characters."_
+   If the value contains `,` `;` `|` or a tab, a second error names that character with every position
+   it occurs at and says _"Enter one identifier per line: only new lines separate identifiers."_
+   (P1, T17). **These characters are never separators**: the line stays one entry and is rejected.
+
+**Positions.** Lengths and positions count characters (Unicode code points), so an emoji counts as
+one character. Every positioned issue carries two lists:
+
+- `positions`: in the **normalised** identifier, the value shown in the result row. Messages use
+  these, because CIN fields are defined by position (e.g. "Positions 16–21 (registration number)").
+- `rawPositions`: the same characters mapped back to the **raw pasted line** (before trimming and
+  removal of spaces and invisible characters), so the UI can highlight the user's own text. A
+  character we inserted (the LLPIN hyphen, L2) has no raw position.
 
 ## 4. Result statuses
 
 | Status            | When                                                           | Badge   |
 | ----------------- | -------------------------------------------------------------- | ------- |
 | **Valid**         | Structure correct, all codes recognised, no warnings           | green ✓ |
-| **Valid · notes** | As Valid, plus semantic warnings and/or info notes             | amber ⓘ |
+| **Valid · notes** | As Valid, plus one or more semantic warnings (§5.5)            | amber ⓘ |
 | **Needs review**  | Structure correct, but a state or class code is not recognised | slate ? |
 | **Invalid**       | Any structural error                                           | red ✕   |
 
@@ -85,21 +97,26 @@ Info notes from normalisation (P4–P6, L2, L3) are always shown on the row and 
 do **not** change the status: a normalised identifier stays _Valid_. Only semantic warnings (§5.5) produce
 _Valid · notes_.
 **Duplicate** is a flag on a row, not a status.
+Decoded fields (listing, state, year, class…) are produced only when the identifier has no
+structural errors. An Invalid row shows what is wrong, not a partial decode.
 
 ## 5. CIN rules
 
 ### 5.1 Structure (21 characters) — Tier A (S1, S2)
 
-| Pos   | Field                 | Rule                                                                                  | Error if broken                                                                                                          |
-| ----- | --------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 1     | Listing status        | `L` or `U`                                                                            | "Position 1 must be L (listed) or U (unlisted); found 'X'."                                                              |
-| 2–6   | Industry code         | 5 digits                                                                              | "Positions 2–6 (industry code) must be digits; found 'A' at position 4."                                                 |
-| 7–8   | State code            | 2 letters A–Z                                                                         | "Positions 7–8 (state code) must be letters."                                                                            |
-| 9–12  | Year of incorporation | 4 digits, **not after the current year in India (Asia/Kolkata)**, computed at runtime | "Year 2031 is in the future."                                                                                            |
-| 13–15 | Class                 | 3 letters A–Z                                                                         | "Positions 13–15 (company class) must be letters."                                                                       |
-| 16–21 | Registration number   | 6 digits                                                                              | "Positions 16–21 (registration number) must be digits; found 'O' at position 21 — did you mean 0?" (suggestion optional) |
+| Pos   | Field                 | Rule                                                                                  | Error if broken                                                                   |
+| ----- | --------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 1     | Listing status        | `L` or `U`                                                                            | "Position 1 must be L (listed) or U (unlisted); found 'X'."                       |
+| 2–6   | Industry code         | 5 digits                                                                              | "Positions 2–6 (industry code) must be digits; found 'A' at position 4."          |
+| 7–8   | State code            | 2 letters A–Z                                                                         | "Positions 7–8 (state code) must be letters."                                     |
+| 9–12  | Year of incorporation | 4 digits, **not after the current year in India (Asia/Kolkata)**, computed at runtime | "Year 2031 is in the future." · "Year 0000 is not a valid year of incorporation." |
+| 13–15 | Class                 | 3 letters A–Z                                                                         | "Positions 13–15 (company class) must be letters."                                |
+| 16–21 | Registration number   | 6 digits                                                                              | "Positions 16–21 (registration number) must be digits; found 'O' at position 21." |
 
-All structural errors are reported, not just the first. No lower bound on year (Wipro, S2: 1945).
+All structural errors are reported, not just the first. Year `0000` is Invalid (there is no year zero). No other lower bound on year (Wipro, S2: 1945; A12).
+**No replacement character is ever suggested** (no "did you mean 0?"): an O/0 or I/1 guess could
+turn a wrong CIN into a different real company's CIN. Non-ASCII characters are named with their
+code point, e.g. _"non-Latin character 'А' (U+0410)"_, so lookalikes are visible.
 
 ### 5.2 Industry code — Tier A (S2)
 
@@ -215,57 +232,71 @@ Not warned: `TG`/`LH` with an old year (recoding is documented); `U` + `PLC` (no
 | E3  | Columns: line, raw_input, normalized, entity_type, status, issues, listing, state_code, state_name, year, class_code, company_type, industry_code, duplicate_of. |
 | E4  | RFC 4180 quoting; UTF-8 with BOM (Excel); cells starting with `=`, `+`, `-`, `@`, tab or CR are prefixed with `'` to prevent formula injection.                  |
 
-## 9. Real fixtures
+## 9. Fixtures
 
-See `fixtures/identifiers.json`. Every fixture carries `tier`: `gov` (S1/S2/S5), `public` (public record,
-not from a government document), or `synthetic` (constructed by us — labelled as such).
+See `fixtures/identifiers.json`. Every fixture carries `tier`:
+
+| Tier        | Meaning                                                                                       | Evidence? |
+| ----------- | --------------------------------------------------------------------------------------------- | --------- |
+| `gov`       | Published by a government source (S1/S2/S5)                                                   | Yes       |
+| `filing`    | Real CIN from an official corporate or stock-exchange filing (S7)                             | Yes       |
+| `public`    | Public record, not from a government document                                                 | Yes       |
+| `derived`   | A real fixture reshaped by us to test a normalisation rule; names its source in `derivedFrom` | No        |
+| `synthetic` | Constructed by us                                                                             | No        |
+
+Tests run each non-evidence tier in its own group, check that every `derivedFrom` names a real
+fixture, and assert that every real CIN is Valid. Example: `AAA0293` is `derived` from the `gov`
+fixture `AAA-0293` (kept separately); MCA does not publish LLPINs without the hyphen (L2).
 
 ## 10. Acceptance tests (V2.2 matrix)
 
-| #   | Input                                                                                                            | Expected                                                                               |
-| --- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| T1  | `L32102KA1945PLC020800`                                                                                          | Valid · Company · Listed · Karnataka · 1945 · Public company                           |
-| T2  | `U72900GJ2007PLC105869`                                                                                          | Valid · Unlisted · Public company                                                      |
-| T3  | `U72900UR2020OPC011758`                                                                                          | Valid · Uttarakhand · One Person Company                                               |
-| T4  | `U72900UR2020FTC010765`                                                                                          | Valid · Private company — subsidiary of a foreign company                              |
-| T5  | `U80901TG2010NPL070999`                                                                                          | Valid · Telangana · Section 8 company                                                  |
-| T6  | `U80901TG1995PTC019234`                                                                                          | Valid (no warning for TG + 1995)                                                       |
-| T7  | `U31102LH1985PLC000747`                                                                                          | Valid · Ladakh                                                                         |
-| T8  | `U01611OD2026PTC052745`                                                                                          | Valid · Odisha (and remains valid while the IST year ≥ 2026)                           |
-| T9  | `L17110MH1973PLC019786` (assignment example)                                                                     | Valid · Maharashtra · 1973 · industry `17110` raw, no sector name                      |
-| T10 | `AAA-1234` (assignment example)                                                                                  | Valid · LLP · other fields "Not encoded in LLPIN"                                      |
-| T11 | `AAA-0293`                                                                                                       | Valid · LLP                                                                            |
-| T12 | `AAA0293`                                                                                                        | Valid · note "Hyphen inserted" · raw `AAA0293` kept in result and CSV                  |
-| T13 | `AAA–0293` (en dash)                                                                                             | Valid · note                                                                           |
-| T14 | `L32102 KA1945 PLC020800`                                                                                        | Valid · note "Spaces removed" · raw kept                                               |
-| T15 | `  l32102ka1945plc020800  `                                                                                      | Valid · notes (uppercase); trimmed                                                     |
-| T16 | ZWSP / NBSP / BOM inside a CIN                                                                                   | Valid · note "Invisible characters removed"                                            |
-| T17 | `L32102KA1945PLC020800,U72900GJ2007PLC105869` on one line                                                        | Invalid · one entry · "contains ',' — put one identifier per line" — **not** split     |
-| T18 | CIN containing a tab or `-` internally                                                                           | Invalid · character + position named                                                   |
-| T19 | `ААА-0293` with Cyrillic А                                                                                       | Invalid · "non-Latin character at position 1" — not converted                          |
-| T20 | 20 / 22 characters                                                                                               | Invalid · "expected 21, got N"                                                         |
-| T21 | `X32A02KA19Y5PLC02080O`                                                                                          | Invalid · all four positions reported                                                  |
-| T22 | `U72900UK2019PTC010035` 🧪                                                                                       | Needs review · hint "MCA uses UR for Uttarakhand"                                      |
-| T23 | `U72900ZZ2019PTC010035` 🧪                                                                                       | Needs review                                                                           |
-| T24 | `U72900GJ2007XYZ105869` 🧪 / `…SCG…` 🧪                                                                          | Needs review                                                                           |
-| T25 | Year = current IST year + 1 (injected clock) 🧪                                                                  | Invalid · future year                                                                  |
-| T26 | Clock 31 Dec 19:00 UTC (= 1 Jan IST) with that new year 🧪                                                       | Valid                                                                                  |
-| T27 | `L01631KA2010PTC096843` (unverified, Wikipedia) 🧪                                                               | Valid · notes (W1)                                                                     |
-| T28 | Same CIN twice, different case                                                                                   | 2nd flagged "Duplicate of line N"                                                      |
-| T29 | Blank and whitespace-only lines between entries                                                                  | Skipped; not counted; line numbers preserved                                           |
-| T30 | Exactly 500 mixed entries                                                                                        | All processed; 10 pages; counts/search/filters cover all 500                           |
-| T31 | 500 entries + 300 blank lines                                                                                    | Counts as 500, accepted                                                                |
-| T32 | Exactly 5,000 mixed entries                                                                                      | Accepted; validates without freezing the UI                                            |
-| T33 | 5,001 non-empty entries                                                                                          | Error naming 5,001 and the 5,000 cap; nothing processed                                |
-| T34 | Filter "Invalid" + search, matches on pages 1–3                                                                  | Export button shows the matched count; CSV contains exactly those rows                 |
-| T35 | No filters                                                                                                       | Export N = batch size                                                                  |
-| T36 | CSV cell starting `=`/`+`/`-`/`@`                                                                                | Prefixed with `'`; file opens cleanly in Excel                                         |
-| T37 | `<script>alert(1)</script>`, emoji, 10 kB line                                                                   | Rendered as text; Invalid; no crash                                                    |
-| T38 | `L45101DL1979PLC009654` (S7)                                                                                     | Valid · Listed · Delhi · 1979 · Public company                                         |
-| T39 | `U51109WB2007PTC119813`, `U51109WB2007PTC119814`, `U51909WB2007PTC119832` (S7)                                   | Valid · West Bengal · 2007 · Private company                                           |
-| T40 | `U85194GA2004PTC003482`, `U31100UP2022PLC163667` (S1)                                                            | Valid · Goa / Uttar Pradesh                                                            |
-| T41 | Every code in `underInvestigation`, e.g. `U72900TN2019PTC010035` 🧪                                              | **Needs review**, never Invalid; listing/year/class still decoded; no state name shown |
-| T42 | Reference-data integrity: every `recognised` entry's evidence CIN validates as Valid and decodes to its own code | Pass (guards against typos in the data file)                                           |
+| #   | Input                                                                                                            | Expected                                                                                           |
+| --- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| T1  | `L32102KA1945PLC020800`                                                                                          | Valid · Company · Listed · Karnataka · 1945 · Public company                                       |
+| T2  | `U72900GJ2007PLC105869`                                                                                          | Valid · Unlisted · Public company                                                                  |
+| T3  | `U72900UR2020OPC011758`                                                                                          | Valid · Uttarakhand · One Person Company                                                           |
+| T4  | `U72900UR2020FTC010765`                                                                                          | Valid · Private company — subsidiary of a foreign company                                          |
+| T5  | `U80901TG2010NPL070999`                                                                                          | Valid · Telangana · Section 8 company                                                              |
+| T6  | `U80901TG1995PTC019234`                                                                                          | Valid (no warning for TG + 1995)                                                                   |
+| T7  | `U31102LH1985PLC000747`                                                                                          | Valid · Ladakh                                                                                     |
+| T8  | `U01611OD2026PTC052745`                                                                                          | Valid · Odisha (and remains valid while the IST year ≥ 2026)                                       |
+| T9  | `L17110MH1973PLC019786` (assignment example)                                                                     | Valid · Maharashtra · 1973 · industry `17110` raw, no sector name                                  |
+| T10 | `AAA-1234` (assignment example)                                                                                  | Valid · LLP · other fields "Not encoded in LLPIN"                                                  |
+| T11 | `AAA-0293`                                                                                                       | Valid · LLP                                                                                        |
+| T12 | `AAA0293`                                                                                                        | Valid · note "Hyphen inserted" · raw `AAA0293` kept in result and CSV                              |
+| T13 | `AAA–0293` (en dash)                                                                                             | Valid · note                                                                                       |
+| T14 | `L32102 KA1945 PLC020800`                                                                                        | Valid · note "Spaces removed" · raw kept                                                           |
+| T15 | `  l32102ka1945plc020800  `                                                                                      | Valid · notes (uppercase); trimmed                                                                 |
+| T16 | ZWSP / NBSP / BOM inside a CIN                                                                                   | Valid · note "Invisible characters removed"                                                        |
+| T17 | `L32102KA1945PLC020800,U72900GJ2007PLC105869` on one line                                                        | Invalid · one entry · "Contains ',' at position 22. Enter one identifier per line" — **not** split |
+| T18 | CIN containing a tab or `-` internally                                                                           | Invalid · character + position named                                                               |
+| T19 | `ААА-0293` with Cyrillic А                                                                                       | Invalid · "non-Latin character at position 1" — not converted                                      |
+| T20 | 20 / 22 characters                                                                                               | Invalid · "expected 21, got N"                                                                     |
+| T21 | `X32A02KA19Y5PLC02080O`                                                                                          | Invalid · all four positions reported                                                              |
+| T22 | `U72900UK2019PTC010035` 🧪                                                                                       | Needs review · hint "MCA uses UR for Uttarakhand"                                                  |
+| T23 | `U72900ZZ2019PTC010035` 🧪                                                                                       | Needs review                                                                                       |
+| T24 | `U72900GJ2007XYZ105869` 🧪 / `…SCG…` 🧪                                                                          | Needs review                                                                                       |
+| T25 | Year = current IST year + 1 (injected clock) 🧪                                                                  | Invalid · future year                                                                              |
+| T26 | Clock 31 Dec 19:00 UTC (= 1 Jan IST) with that new year 🧪                                                       | Valid                                                                                              |
+| T27 | `L01631KA2010PTC096843` (unverified, Wikipedia) 🧪                                                               | Valid · notes (W1)                                                                                 |
+| T28 | Same CIN twice, different case                                                                                   | 2nd flagged "Duplicate of line N"                                                                  |
+| T29 | Blank and whitespace-only lines between entries                                                                  | Skipped; not counted; line numbers preserved                                                       |
+| T30 | Exactly 500 mixed entries                                                                                        | All processed; 10 pages; counts/search/filters cover all 500                                       |
+| T31 | 500 entries + 300 blank lines                                                                                    | Counts as 500, accepted                                                                            |
+| T32 | Exactly 5,000 mixed entries                                                                                      | Accepted; validates without freezing the UI                                                        |
+| T33 | 5,001 non-empty entries                                                                                          | Error naming 5,001 and the 5,000 cap; nothing processed                                            |
+| T34 | Filter "Invalid" + search, matches on pages 1–3                                                                  | Export button shows the matched count; CSV contains exactly those rows                             |
+| T35 | No filters                                                                                                       | Export N = batch size                                                                              |
+| T36 | CSV cell starting `=`/`+`/`-`/`@`                                                                                | Prefixed with `'`; file opens cleanly in Excel                                                     |
+| T37 | `<script>alert(1)</script>`, emoji, 10 kB line                                                                   | Rendered as text; Invalid; no crash                                                                |
+| T38 | `L45101DL1979PLC009654` (S7)                                                                                     | Valid · Listed · Delhi · 1979 · Public company                                                     |
+| T39 | `U51109WB2007PTC119813`, `U51109WB2007PTC119814`, `U51909WB2007PTC119832` (S7)                                   | Valid · West Bengal · 2007 · Private company                                                       |
+| T40 | `U85194GA2004PTC003482`, `U31100UP2022PLC163667` (S1)                                                            | Valid · Goa / Uttar Pradesh                                                                        |
+| T41 | Every code in `underInvestigation`, e.g. `U72900TN2019PTC010035` 🧪                                              | **Needs review**, never Invalid; listing/year/class still decoded; no state name shown             |
+| T42 | Reference-data integrity: every `recognised` entry's evidence CIN validates as Valid and decodes to its own code | Pass (guards against typos in the data file)                                                       |
+| T43 | `L32102KA0000PLC020800` 🧪                                                                                       | Invalid · "Year 0000 is not a valid year of incorporation." (0001 and 1850 stay Valid)             |
+| T44 | `CIN;LLPIN`, `CIN\|LLPIN`, CIN + tab + LLPIN on one line 🧪                                                      | Invalid · one entry · separator named with its position · "Enter one identifier per line"          |
+| T45 | `  L17110 MH1973PLC01978O` 🧪                                                                                    | Invalid · message says position 21 (normalised); `rawPositions` = 24 (pasted text)                 |
 
 ---
 
@@ -280,5 +311,5 @@ not from a government document), or `synthetic` (constructed by us — labelled 
 | A7      | Real CINs for FLC, GOI, SGC, GAP, GAT, ULL, ULT                                                                       | Search S1 by company name, or MCA "View Company Master Data"                                                                                                                                                                     |
 | A8      | data.gov.in API key/limits                                                                                            | Future work only                                                                                                                                                                                                                 |
 | A9      | Codes missing from the class list                                                                                     | Covered by Needs review                                                                                                                                                                                                          |
-| A12     | Year `0000` / implausibly early years currently pass (no authoritative floor)                                         | Add a warning only if an authoritative earliest date is established                                                                                                                                                              |
+| A12     | Year `0000` is now Invalid; other implausibly early years still pass (no authoritative floor)                         | Add a warning only if an authoritative earliest date is established                                                                                                                                                              |
 | A13     | Is `OR` still issued/valid, or were all Odisha CINs recoded to `OD`?                                                  | MCA notice archive / S1 sample of an old Odisha company                                                                                                                                                                          |
