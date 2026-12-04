@@ -1,4 +1,5 @@
 import { CIN_LENGTH } from './cinLayout';
+import { findEmbedded } from './embedded';
 import { messages } from './messages';
 import type { IdentifierKind, Issue } from './types';
 
@@ -22,19 +23,38 @@ export function detect(value: string): IdentifierKind {
   return 'unknown';
 }
 
-/** Errors for a value that is neither a CIN nor an LLPIN attempt. */
-export function unrecognisedIssues(value: string): Issue[] {
-  const issues: Issue[] = [
-    {
-      code: 'unrecognised_format',
+/**
+ * Errors for a value that is neither a CIN nor an LLPIN attempt, most specific first (E2):
+ *   1. an embedded identifier with extra characters around it (E1);
+ *   2. a separator character suggesting several identifiers on one line (P1, T17);
+ *   3. always, last: the generic expected-length error (T20).
+ * `rawPositions` (from normalize) lets E1 treat removed spaces as a boundary; without it the
+ * value is treated as if nothing had been removed.
+ */
+export function unrecognisedIssues(value: string, rawPositions?: (number | null)[]): Issue[] {
+  const chars = Array.from(value);
+  const issues: Issue[] = [];
+
+  const embedded = findEmbedded(value, rawPositions ?? chars.map((_, i) => i + 1));
+  if (embedded) {
+    const run = (positions: number[]) =>
+      positions.length ? { chars: positions.map((p) => chars[p - 1]), positions } : null;
+    issues.push({
+      code: 'embedded_identifier',
       severity: 'error',
-      rule: '§3',
-      message: messages.unrecognised(charLength(value)),
-    },
-  ];
+      rule: 'E1',
+      message: messages.embedded(
+        embedded.kind === 'cin' ? 'CIN' : 'LLPIN',
+        embedded.value,
+        run(embedded.before),
+        run(embedded.after),
+      ),
+      positions: [...embedded.before, ...embedded.after],
+    });
+  }
+
   // These characters are never treated as separators (P1): the line stays one entry, and the
   // error points at every occurrence of the first such character found.
-  const chars = Array.from(value);
   const first = chars.find((c) => SEPARATORS.test(c));
   if (first !== undefined) {
     const positions = chars.flatMap((c, i) => (c === first ? [i + 1] : []));
@@ -46,5 +66,12 @@ export function unrecognisedIssues(value: string): Issue[] {
       positions,
     });
   }
+
+  issues.push({
+    code: 'unrecognised_format',
+    severity: 'error',
+    rule: '§3',
+    message: messages.unrecognised(chars.length),
+  });
   return issues;
 }

@@ -44,23 +44,28 @@ describe('unrecognisedIssues', () => {
 
   it('tells the user to put one identifier per line when a separator is present (T17)', () => {
     const issues = unrecognisedIssues('L32102KA1945PLC020800,U72900GJ2007PLC105869');
-    expect(issues.map((i) => i.code)).toEqual(['unrecognised_format', 'multiple_per_line']);
-    expect(issues[0].message).toContain('got 43 characters');
-    expect(issues[1]).toMatchObject({ positions: [22] });
-    expect(issues[1].message).toBe(
+    // Specific first, generic length error last (E2).
+    expect(issues.map((i) => i.code)).toEqual(['multiple_per_line', 'unrecognised_format']);
+    expect(issues[1].message).toContain('got 43 characters');
+    expect(issues[0]).toMatchObject({ positions: [22] });
+    expect(issues[0].message).toBe(
       "Contains ',' at position 22. Enter one identifier per line: only new lines separate identifiers.",
     );
   });
 
   it('points at every occurrence of the separator', () => {
-    const [, issue] = unrecognisedIssues('A,B,C');
+    const [issue] = unrecognisedIssues('A,B,C');
     expect(issue.positions).toEqual([2, 4]);
     expect(issue.message).toContain("',' at positions 2, 4");
   });
 
   it('names the first separator found, including a tab', () => {
-    expect(unrecognisedIssues('ABC;DEF;GHI')[1].message).toContain("';'");
-    expect(unrecognisedIssues('L17110MH1973PLC019786\tReliance')[1].message).toContain('a tab');
+    expect(unrecognisedIssues('ABC;DEF;GHI')[0].message).toContain("';'");
+    expect(
+      unrecognisedIssues('L17110MH1973PLC019786\tReliance').find(
+        (i) => i.code === 'multiple_per_line',
+      )!.message,
+    ).toContain('a tab');
   });
 
   it('copes with very long lines and emoji without listing every character (T37)', () => {

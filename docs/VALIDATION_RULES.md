@@ -51,17 +51,17 @@ key and is **out of MVP scope** (a key cannot be kept secret in a frontend-only 
 
 ## 2. Input processing (applies to every entry)
 
-| #   | Rule                                                                                                                                                                             | Tier                           |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| P1  | **Newlines are the only separator.** Each physical line is one entry. Commas, semicolons, tabs and other punctuation are _not_ separators and are _not_ removed.                 | C (assignment: "one per line") |
-| P2  | Leading/trailing whitespace is trimmed. Lines that are empty after trimming are skipped and not counted.                                                                         | C                              |
-| P3  | Line numbers always refer to the user's original physical line.                                                                                                                  | C                              |
-| P4  | **Ordinary internal spaces (U+0020) are removed**, with info note _"Spaces removed"_. (Decision A1.)                                                                             | C                              |
-| P5  | Invisible formatting characters — zero-width space/joiner (U+200B–U+200D), BOM (U+FEFF), no-break space (U+00A0) — are removed, with info note _"Invisible characters removed"_. | C                              |
-| P6  | Lowercase ASCII letters are uppercased, with info note _"Converted to uppercase"_.                                                                                               | C                              |
-| P7  | **Unicode lookalikes are never converted** (e.g. Cyrillic `А`, full-width `Ｌ`). They produce a structural error naming the character and position.                              | C                              |
-| P8  | Internal tabs and punctuation are left in place and reported as invalid characters (with position).                                                                              | C                              |
-| P9  | `rawInput` (exactly as pasted, untrimmed) is preserved on every result and in CSV export, separate from `normalized`.                                                            | C                              |
+| #   | Rule                                                                                                                                                                                                                                                                                               | Tier                           |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| P1  | **Newlines are the only separator.** Each physical line is one entry. Commas, semicolons, tabs and other punctuation are _not_ separators and are _not_ removed.                                                                                                                                   | C (assignment: "one per line") |
+| P2  | Leading/trailing whitespace is trimmed. Lines that are empty after trimming are skipped and not counted.                                                                                                                                                                                           | C                              |
+| P3  | Line numbers always refer to the user's original physical line.                                                                                                                                                                                                                                    | C                              |
+| P4  | **Ordinary internal spaces (U+0020) are removed**, with info note _"Spaces removed"_. (Decision A1.)                                                                                                                                                                                               | C                              |
+| P5  | Invisible formatting characters — zero-width space/joiner (U+200B–U+200D), BOM (U+FEFF), no-break space (U+00A0) — are removed, with info note _"Invisible characters removed"_. Applies at the ends too: P5 runs before trimming, so a leading/trailing BOM or NBSP is removed **with** the note. | C                              |
+| P6  | Lowercase ASCII letters are uppercased, with info note _"Converted to uppercase"_.                                                                                                                                                                                                                 | C                              |
+| P7  | **Unicode lookalikes are never converted** (e.g. Cyrillic `А`, full-width `Ｌ`). They produce a structural error naming the character and position.                                                                                                                                                | C                              |
+| P8  | Internal tabs and punctuation are left in place and reported as invalid characters (with position).                                                                                                                                                                                                | C                              |
+| P9  | `rawInput` (exactly as pasted, untrimmed) is preserved on every result and in CSV export, separate from `normalized`.                                                                                                                                                                              | C                              |
 
 ## 3. Detection
 
@@ -70,10 +70,25 @@ After normalisation:
 1. Matches `^[A-Z]{3}-?[0-9]{4}$` → **LLPIN**.
 2. Length 21 → **CIN** (structural checks report what is wrong).
 3. Length 7 or 8 and contains a letter → **LLPIN attempt** (LLPIN checks report what is wrong).
-4. Otherwise → **Unrecognised format**: _"Expected a 21-character CIN or an LLPIN like AAA-1234; got N characters."_
-   If the value contains `,` `;` `|` or a tab, a second error names that character with every position
-   it occurs at and says _"Enter one identifier per line: only new lines separate identifiers."_
-   (P1, T17). **These characters are never separators**: the line stays one entry and is rejected.
+4. Otherwise → **Unrecognised format**. The errors are listed most specific first (**E2**), so the
+   row's headline is the most useful one:
+   1. **E1, embedded identifier.** If the line contains exactly one complete, well-formed identifier
+      (CIN `[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}` or LLPIN `[A-Z]{3}-\d{4}`) with extra characters
+      around it, the error names the identifier and the extra characters with their positions:
+      _"Extra characters around what looks like a CIN: 'CIN:' before it (positions 1–4). Remove
+      them and check again; nothing was removed automatically. The CIN-shaped part is
+      L17110MH1973PLC019786."_ The extra characters come first so a truncated result row still
+      shows them.
+      To avoid false positives the identifier must be cut off on both sides, by a character that
+      cannot be part of an identifier (not a letter, digit or hyphen) or by whitespace in the
+      pasted line. So `L17110MH1973PLC0197866` (extra digit) and `XL17110MH1973PLC019786` are
+      **not** reported: which character is wrong cannot be known. Two or more candidates on one
+      line are not reported as embedded either. The line stays **Invalid**; nothing is extracted,
+      repaired or decoded, and `rawInput` is kept as pasted.
+   2. If the value contains `,` `;` `|` or a tab, an error names that character with every position
+      it occurs at and says _"Enter one identifier per line: only new lines separate identifiers."_
+      (P1, T17). **These characters are never separators**: the line stays one entry and is rejected.
+   3. Always, last: _"Expected a 21-character CIN or an LLPIN like AAA-1234; got N characters."_ (T20)
 
 **Positions.** Lengths and positions count characters (Unicode code points), so an emoji counts as
 one character. Every positioned issue carries two lists:
@@ -83,6 +98,11 @@ one character. Every positioned issue carries two lists:
 - `rawPositions`: the same characters mapped back to the **raw pasted line** (before trimming and
   removal of spaces and invisible characters), so the UI can highlight the user's own text. A
   character we inserted (the LLPIN hyphen, L2) has no raw position.
+
+Both lists are **Unicode code-point** positions (1-based). Browser APIs such as
+`setSelectionRange` and DOM `Range` use UTF-16 offsets, where an emoji takes two units; convert
+with `codePointToUtf16Range()` in `src/lib/positions.ts`. The results UI renders identifiers with
+`Array.from()` (code points), so it indexes positions directly.
 
 ## 4. Result statuses
 
@@ -172,20 +192,28 @@ Uttarakhand", `LA` → "MCA uses LH for Ladakh", `TS` → "MCA uses TG for Telan
 
 The list is **not exhaustive**; unknown codes → Needs review.
 
-| Code | Displayed "Company type"                          | Tier                        | Evidence                                                                                                         |
-| ---- | ------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| PLC  | Public company                                    | A                           | S2 (all four examples); S1 class "Public"                                                                        |
-| PTC  | Private company                                   | A                           | S1 class "Private"                                                                                               |
-| OPC  | One Person Company                                | A                           | S1 `U72900UR2020OPC011758`, class "One Person Company"                                                           |
-| FTC  | Private company — subsidiary of a foreign company | A                           | S3; S1 `U72900UR2020FTC010765`, class "Private", sub-category "subsidiary of company incorporated outside India" |
-| FLC  | Public company — subsidiary of a foreign company  | A                           | S3 (no real CIN observed yet)                                                                                    |
-| NPL  | Section 8 company (not-for-profit)                | A (existence) / B (meaning) | S1 `U80901TG2010NPL070999`, class "Private" — so NPL does **not** imply public                                   |
-| GOI  | Government company (Central)                      | A                           | S2 names GOI as a PSU identifier (no real CIN observed yet)                                                      |
-| SGC  | Government company (State)                        | A                           | S2 names it as a PSU identifier, written once as "SCG" in prose (see 5.6)                                        |
-| GAP  | Public company limited by guarantee               | B                           | S6                                                                                                               |
-| GAT  | Private company limited by guarantee              | B                           | S6                                                                                                               |
-| ULL  | Public company with unlimited liability           | B                           | S6                                                                                                               |
-| ULT  | Private company with unlimited liability          | B                           | S6                                                                                                               |
+Confidence is recorded separately for the **code** (is this exact spelling attested in a government
+source or a real CIN?) and its **meaning** (is the label backed by a government source?). The same
+values live in `src/lib/companyClasses.ts`; the detail view shows the evidence, and flags meanings
+that rest on secondary sources only.
+
+| Code | Displayed "Company type"                              | Code  | Meaning | Evidence                                                                                                                                                          |
+| ---- | ----------------------------------------------------- | ----- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PLC  | Public company                                        | A     | A       | S2 (all four examples); S1 class "Public"                                                                                                                         |
+| PTC  | Private company                                       | A     | A       | S1 class "Private"                                                                                                                                                |
+| OPC  | One Person Company                                    | A     | A       | S1 `U72900UR2020OPC011758`, class "One Person Company"                                                                                                            |
+| FTC  | Private limited foreign company incorporated in India | A     | A       | **S3 wording, verbatim** (MoSPI ASI manual §3.3.3); S1 `U72900UR2020FTC010765`, class "Private", sub-category "subsidiary of company incorporated outside India"  |
+| FLC  | Public limited foreign company incorporated in India  | A     | A       | **S3 wording, verbatim**; no real CIN observed yet (A7)                                                                                                           |
+| NPL  | Section 8 company (not-for-profit)                    | A     | **B**   | Code: S1 `U80901TG2010NPL070999`, class "Private" (so NPL does **not** imply public). Meaning: secondary sources (S6) only                                        |
+| GOI  | Government company (Central)                          | A     | A       | S2 names GOI as a PSU identifier; no real CIN observed yet (A7)                                                                                                   |
+| SGC  | Government company (State)                            | **B** | A       | Meaning: S2 describes a state-government PSU identifier. Code: S2 spells it "SCG" once in prose; the spelling SGC is from S6 only; no real CIN observed (5.6, A7) |
+| GAP  | Public company limited by guarantee                   | B     | B       | S6                                                                                                                                                                |
+| GAT  | Private company limited by guarantee                  | B     | B       | S6                                                                                                                                                                |
+| ULL  | Public company with unlimited liability               | B     | B       | S6                                                                                                                                                                |
+| ULT  | Private company with unlimited liability              | B     | B       | S6                                                                                                                                                                |
+
+S3 documents the meanings of the ownership codes it lists; it is not an exhaustive current MCA CIN
+specification.
 
 ### 5.5 Semantic warnings (never Invalid)
 
@@ -200,18 +228,18 @@ Not warned: `TG`/`LH` with an old year (recoding is documented); `U` + `PLC` (no
 
 - `SGC` is the code used by S2's intent ("SCG and GOI as constituent" is the only occurrence, in prose)
   and by all secondary sources. **No CIN with `SCG` has been observed** in any source.
-- Decision: **`SGC` = recognised (Tier A, label "Government company (State)")**; **`SCG` = Needs review**.
+- Decision: **`SGC` = recognised (label "Government company (State)"; meaning Tier A, code spelling Tier B)**; **`SCG` = Needs review**.
 - Still open: a real `SGC` CIN fixture (A7).
 
 ## 6. LLPIN rules
 
-| #   | Rule                                                                                                                                                                                                              | Tier       |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| L1  | Canonical format `AAA-NNNN`: 3 letters A–Z, hyphen, 4 digits                                                                                                                                                      | A (S1, S5) |
-| L2  | `AAANNNN` (no hyphen) is accepted and normalised to `AAA-NNNN`, with info note _"Hyphen inserted"_. Raw input preserved. This is **our** normalisation choice, not an official alternative format. (Decision A2.) | C          |
-| L3  | En dash `–` / em dash `—` in place of the hyphen → normalised, with info note.                                                                                                                                    | C          |
-| L4  | Decoded: _Entity type: LLP_. State, year, listing status, company type: **"Not encoded in LLPIN"**.                                                                                                               | A          |
-| L5  | Specific errors: wrong letter count, wrong digit count, digits in the letter block, letters in the digit block — each named with position.                                                                        | C          |
+| #   | Rule                                                                                                                                                                                                                                                                   | Tier       |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| L1  | Canonical format `AAA-NNNN`: 3 letters A–Z, hyphen, 4 digits                                                                                                                                                                                                           | A (S1, S5) |
+| L2  | `AAANNNN` (no hyphen) is accepted and normalised to `AAA-NNNN`, with info note _"Hyphen inserted"_. Raw input preserved. This is **our** normalisation choice, not an official alternative format. (Decision A2.)                                                      | C          |
+| L3  | En dash `–` / em dash `—` in place of the hyphen → normalised, with info note.                                                                                                                                                                                         | C          |
+| L4  | Displayed for a valid LLPIN: _Entity: LLP_ · _Listing status: Not applicable_ (an LLP has no shares to list) · _State: Not encoded in LLPIN_ · _Year of incorporation: Not encoded in LLPIN_ · _Company type: LLP_. Nothing else is decoded. (Display approved in R3.) | A / C      |
+| L5  | Specific errors: wrong letter count, wrong digit count, digits in the letter block, letters in the digit block — each named with position.                                                                                                                             | C          |
 
 ## 7. Batch rules (Decision A11)
 
@@ -255,7 +283,7 @@ fixture `AAA-0293` (kept separately); MCA does not publish LLPINs without the hy
 | T1  | `L32102KA1945PLC020800`                                                                                          | Valid · Company · Listed · Karnataka · 1945 · Public company                                       |
 | T2  | `U72900GJ2007PLC105869`                                                                                          | Valid · Unlisted · Public company                                                                  |
 | T3  | `U72900UR2020OPC011758`                                                                                          | Valid · Uttarakhand · One Person Company                                                           |
-| T4  | `U72900UR2020FTC010765`                                                                                          | Valid · Private company — subsidiary of a foreign company                                          |
+| T4  | `U72900UR2020FTC010765`                                                                                          | Valid · Private limited foreign company incorporated in India                                      |
 | T5  | `U80901TG2010NPL070999`                                                                                          | Valid · Telangana · Section 8 company                                                              |
 | T6  | `U80901TG1995PTC019234`                                                                                          | Valid (no warning for TG + 1995)                                                                   |
 | T7  | `U31102LH1985PLC000747`                                                                                          | Valid · Ladakh                                                                                     |
@@ -297,6 +325,9 @@ fixture `AAA-0293` (kept separately); MCA does not publish LLPINs without the hy
 | T43 | `L32102KA0000PLC020800` 🧪                                                                                       | Invalid · "Year 0000 is not a valid year of incorporation." (0001 and 1850 stay Valid)             |
 | T44 | `CIN;LLPIN`, `CIN\|LLPIN`, CIN + tab + LLPIN on one line 🧪                                                      | Invalid · one entry · separator named with its position · "Enter one identifier per line"          |
 | T45 | `  L17110 MH1973PLC01978O` 🧪                                                                                    | Invalid · message says position 21 (normalised); `rawPositions` = 24 (pasted text)                 |
+| T46 | `CIN: L17110MH1973PLC019786`, `"L17110MH1973PLC019786"`, `(AAA-1234)` 🧪                                         | Invalid · E1 first: names the identifier and the extra characters with positions · never repaired  |
+| T47 | `L17110MH1973PLC019786,` 🧪                                                                                      | Invalid · E1 (`','` after it, position 22) then P1 then the length error (E2)                      |
+| T48 | `L17110MH1973PLC0197866`, `XL17110MH1973PLC019786`, `AAA-1234-5678` 🧪                                           | Invalid · **no** E1 (no clear boundary) · length error only                                        |
 
 ---
 

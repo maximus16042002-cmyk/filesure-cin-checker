@@ -37,6 +37,26 @@ function listFindings(findings: Finding[]): string {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** "position 22" or "positions 1–4" for a contiguous run. */
+function positionRun(positions: number[]): string {
+  if (positions.length === 1) return `position ${positions[0]}`;
+  return `positions ${positions[0]}–${positions[positions.length - 1]}`;
+}
+
+/** Extra text shown as typed when short and plain, otherwise as a character count. */
+function extraText(chars: string[]): string {
+  const text = chars.join('');
+  return chars.length <= 20 && chars.every((c) => /^[\x21-\x7E]$/.test(c))
+    ? `'${text}'`
+    : plural(chars.length, 'character');
+}
+
+/** One side of the extra text around an embedded identifier. */
+export interface ExtraRun {
+  chars: string[];
+  positions: number[];
+}
+
 export const messages = {
   // Normalisation notes (P4–P6, L2, L3)
   spacesRemoved: 'Spaces removed',
@@ -48,6 +68,19 @@ export const messages = {
   // Detection (§3)
   unrecognised: (length: number) =>
     `Expected a 21-character CIN or an LLPIN like AAA-1234; got ${plural(length, 'character')}.`,
+  embedded: (
+    kind: 'CIN' | 'LLPIN',
+    value: string,
+    before: ExtraRun | null,
+    after: ExtraRun | null,
+  ) => {
+    const parts = [
+      before && `${extraText(before.chars)} before it (${positionRun(before.positions)})`,
+      after && `${extraText(after.chars)} after it (${positionRun(after.positions)})`,
+    ].filter(Boolean);
+    // The extra characters come first, so they survive when a result row truncates the message.
+    return `Extra characters around what looks like ${kind === 'CIN' ? 'a CIN' : 'an LLPIN'}: ${parts.join(' and ')}. Remove them and check again; nothing was removed automatically. The ${kind}-shaped part is ${value}.`;
+  },
   multiplePerLine: (char: string, positions: number[]) =>
     `Contains ${describeChar(char)} at position${positions.length === 1 ? '' : 's'} ${positions.join(', ')}. Enter one identifier per line: only new lines separate identifiers.`,
 

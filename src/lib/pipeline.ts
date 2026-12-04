@@ -34,6 +34,7 @@ export function statusFor(issues: Issue[]): Status {
 function checkNormalized(
   value: string,
   currentYear: number,
+  rawPositions: (number | null)[],
 ): { issues: Issue[]; decoded: Decoded | null; kind: CheckResult['kind'] } {
   const kind = detect(value);
 
@@ -49,7 +50,7 @@ function checkNormalized(
     return { kind, issues: [...recognitionIssues(decoded), ...semanticChecks(decoded)], decoded };
   }
 
-  return { kind, issues: unrecognisedIssues(value), decoded: null };
+  return { kind, issues: unrecognisedIssues(value, rawPositions), decoded: null };
 }
 
 /** Adds rawPositions: maps each normalised position back to the pasted text. */
@@ -63,7 +64,7 @@ function withRawPositions(issue: Issue, rawPositions: (number | null)[]): Issue 
 
 function buildResult(raw: string, line: number, currentYear: number): CheckResult {
   const { normalized, notes, rawPositions } = normalize(raw);
-  const { kind, issues, decoded } = checkNormalized(normalized, currentYear);
+  const { kind, issues, decoded } = checkNormalized(normalized, currentYear, rawPositions);
   // Problems first, then the info notes about what was cleaned up.
   const all = [...issues.map((i) => withRawPositions(i, rawPositions)), ...notes];
   return {

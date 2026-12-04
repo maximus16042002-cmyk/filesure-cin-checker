@@ -25,6 +25,7 @@ export type IssueCode =
   // Detection
   | 'unrecognised_format'
   | 'multiple_per_line'
+  | 'embedded_identifier'
   // CIN structure (§5.1)
   | 'cin_listing'
   | 'cin_industry'

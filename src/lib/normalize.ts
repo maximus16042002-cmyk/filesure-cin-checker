@@ -43,13 +43,6 @@ export function normalize(raw: string): Normalized {
   const notes: Issue[] = [];
   let chars: TrackedChar[] = Array.from(raw, (char, i) => ({ char, raw: i + 1 }));
 
-  // P2: trim, silently.
-  let start = 0;
-  let end = chars.length;
-  while (start < end && WHITESPACE.test(chars[start].char)) start++;
-  while (end > start && WHITESPACE.test(chars[end - 1].char)) end--;
-  chars = chars.slice(start, end);
-
   /** Removes matching characters; returns true if any were removed. */
   const remove = (matches: (c: string) => boolean) => {
     const kept = chars.filter((c) => !matches(c.char));
@@ -58,10 +51,21 @@ export function normalize(raw: string): Normalized {
     return changed;
   };
 
-  if (remove((c) => c === ' ')) {
-    notes.push(info('spaces_removed', 'P4', messages.spacesRemoved));
-  }
-  if (remove((c) => INVISIBLE.test(c))) {
+  // P5 runs before trimming: BOM and NBSP count as whitespace for String.prototype.trim, so
+  // trimming first would remove them at the ends silently and lose the note.
+  const removedInvisible = remove((c) => INVISIBLE.test(c));
+
+  // P2: trim ordinary whitespace (spaces, tabs) at the ends, silently.
+  let start = 0;
+  let end = chars.length;
+  while (start < end && WHITESPACE.test(chars[start].char)) start++;
+  while (end > start && WHITESPACE.test(chars[end - 1].char)) end--;
+  chars = chars.slice(start, end);
+
+  const removedSpaces = remove((c) => c === ' ');
+
+  if (removedSpaces) notes.push(info('spaces_removed', 'P4', messages.spacesRemoved));
+  if (removedInvisible) {
     notes.push(info('invisible_removed', 'P5', messages.invisibleRemoved));
   }
 

@@ -59,6 +59,26 @@ describe('normalize (P2–P8, L2, L3)', () => {
     expect(r.notes.map((n) => n.code)).toEqual(['invisible_removed']);
   });
 
+  it.each([
+    ['leading BOM', 'BOM_L17110MH1973PLC019786'],
+    ['trailing BOM', 'L17110MH1973PLC019786BOM_'],
+    ['leading NBSP', 'NBSP_L17110MH1973PLC019786'],
+    ['trailing NBSP', 'L17110MH1973PLC019786NBSP_'],
+    ['NBSP and BOM at both ends', 'BOM_NBSP_L17110MH1973PLC019786NBSP_BOM_'],
+  ])('removes a %s and keeps the P5 note', (_name, template) => {
+    const raw = template.replaceAll('BOM_', '\uFEFF').replaceAll('NBSP_', '\u00A0');
+    const r = normalize(raw);
+    expect(r.normalized).toBe('L17110MH1973PLC019786');
+    expect(r.notes).toMatchObject([{ code: 'invisible_removed', rule: 'P5', severity: 'info' }]);
+  });
+
+  it('trims ordinary spaces at the ends silently but notes an NBSP among them', () => {
+    const r = normalize(' \u00A0 AAA-1234 ');
+    expect(r.normalized).toBe('AAA-1234');
+    expect(r.notes.map((n) => n.code)).toEqual(['invisible_removed']);
+    expect(r.rawPositions).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+
   it('uppercases ASCII letters with a note (P6, T15)', () => {
     const r = normalize('  l32102ka1945plc020800  ');
     expect(r.normalized).toBe('L32102KA1945PLC020800');

@@ -115,8 +115,9 @@ describe('checkIdentifier: unrecognised input', () => {
     expect(b.results).toHaveLength(1);
     const [r] = b.results;
     expect(r).toMatchObject({ line: 1, rawInput: line, kind: 'unknown', status: 'invalid' });
-    expect(codes(r)).toEqual(['unrecognised_format', 'multiple_per_line']);
-    const perLine = r.issues[1];
+    // The specific separator error comes before the generic length error (E2).
+    expect(codes(r)).toEqual(['multiple_per_line', 'unrecognised_format']);
+    const perLine = r.issues[0];
     expect(perLine.positions).toEqual([22]);
     expect(perLine.message).toContain(`Contains ${named} at position 22`);
     expect(perLine.message).toContain('Enter one identifier per line');
@@ -164,7 +165,11 @@ describe('error positions: normalised and raw', () => {
 
   it('maps the separator positions back to the raw line', () => {
     const r = one(' L32102KA1945PLC020800,AAA-1234');
-    expect(r.issues[1]).toMatchObject({ positions: [22], rawPositions: [23] });
+    expect(r.issues[0]).toMatchObject({
+      code: 'multiple_per_line',
+      positions: [22],
+      rawPositions: [23],
+    });
   });
 
   it('counts an emoji as one raw position', () => {

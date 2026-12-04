@@ -9,13 +9,21 @@ export interface Token {
 }
 
 /**
+ * Splits text into physical lines, exactly as tokenize() numbers them (P3): LF, CRLF and CR each
+ * end a line, and blank lines count. Shared with the input's line-number gutter.
+ */
+export function splitLines(text: string): string[] {
+  return text.split(/\r\n|\r|\n/);
+}
+
+/**
  * Splits pasted text into entries. Newlines are the only separator (P1).
  * Lines that are empty after removing whitespace and invisible characters are skipped (P2, B1),
  * but line numbers still refer to the original text (P3).
  */
 export function tokenize(text: string): Token[] {
   const tokens: Token[] = [];
-  const lines = text.split(/\r\n|\r|\n/);
+  const lines = splitLines(text);
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     if (raw.replace(INVISIBLE_CHARS, '').trim() === '') continue;
